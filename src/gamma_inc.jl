@@ -386,6 +386,14 @@ External links: [DLMF 8.9.2](https://dlmf.nist.gov/8.9.2)
 See also: [`gamma_inc(a,x,ind)`](@ref SpecialFunctions.gamma_inc)
 """
 function gamma_inc_cf(a::Float64, x::Float64, ind::Integer)
+    q = rgammax(a, x)*_gamma_inc_cf(a, x, ind)
+    return (1.0 - q, q)
+end
+
+# The continued fraction of `gamma_inc_cf` on its own: Q(a,x) / R(a,x), with
+# R(a,x) = rgammax(a,x). It is O(1/x) for x ≫ a, so it is representable where
+# Q(a,x) itself underflows; `_loggamma_inc` uses it in log space.
+function _gamma_inc_cf(a::Float64, x::Float64, ind::Integer)
     acc = acc0[ind + 1]
     tol = 4.0*acc
     a2nm1 = 1.0
@@ -408,8 +416,7 @@ function gamma_inc_cf(a::Float64, x::Float64, ind::Integer)
            break
        end
     end
-    q = rgammax(a, x)*a2n
-    return (1.0 - q, q)
+    return a2n
 end
 
 @doc raw"""
@@ -1132,8 +1139,46 @@ function _gamma(a::Number, x::Number)
             end
         end
     end
+    if _use_gamma_inc(a, x)
+        return _gamma_inc_upper(oftype(x, a), x)
+    end
     return iszero(x) ? gamma(one(x)*a) : x^a * expint(1 - a, x)
 end
+
+# Γ(a, x) and log Γ(a, x) for real a > 0 and finite x ≥ 0 are computed from the
+# incomplete gamma ratios, Γ(a, x) = Q(a, x) Γ(a), instead of through `expint`:
+# `expint` refuses the orders 1 - a < -50 off the positive real axis (so a > 51
+# threw), and Γ(a, x) over- or underflows long before log Γ(a, x) does.
+# `_gamma_inc` is implemented for Float16/32/64 (via Float64) and BigFloat (via MPFR).
+function _use_gamma_inc(a::Number, x::Number)
+    return x isa Union{Base.IEEEFloat, BigFloat} && a isa Union{Integer, typeof(x)} &&
+        a > 0 && x >= 0 && isfinite(a) && isfinite(x)
+end
+
+function _gamma_inc_upper(a::Float64, x::Float64)
+    p, q = gamma_inc(a, x)
+    g = gamma(a)
+    if isfinite(g) && q >= floatmin(Float64)
+        return g*q
+    end
+    # Γ(a) overflowed or Q(a, x) underflowed, but Γ(a, x) itself may be representable
+    return exp(_loggamma_inc(a, x))
+end
+_gamma_inc_upper(a::T, x::T) where {T<:Union{Float16, Float32}} = T(_gamma_inc_upper(Float64(a), Float64(x)))
+_gamma_inc_upper(a::BigFloat, x::BigFloat) = _gamma_big(a, x)
+
+function _loggamma_inc(a::Float64, x::Float64)
+    p, q = gamma_inc(a, x)
+    if q >= floatmin(Float64)
+        # `gamma_inc` computes the smaller of P and Q directly and the other as 1 - it
+        return loggamma(a) + (q > 0.5 ? log1p(-p) : log(q))
+    end
+    # Q(a, x) underflowed, so x ≫ a: log Γ(a, x) = a log x - x + log(CF), with the
+    # continued fraction of `gamma_inc_cf` (DLMF 8.9.2), which is O(1/x) there.
+    return a*log(x) - x + log(_gamma_inc_cf(a, x, 0))
+end
+_loggamma_inc(a::T, x::T) where {T<:Union{Float16, Float32}} = T(_loggamma_inc(Float64(a), Float64(x)))
+_loggamma_inc(a::BigFloat, x::BigFloat) = log(_gamma_big(a, x))
 
 _gamma(a::Integer, x::BigFloat) = _gamma_big(a, x)
 _gamma(a::BigInt, x::Real) = _gamma_big(a, x)
@@ -1185,6 +1230,9 @@ function _loggamma(a::Number, x::Number)
                 return a*one(x) # -Inf
             end
         end
+    end
+    if _use_gamma_inc(a, x)
+        return _loggamma_inc(oftype(x, a), x)
     end
     # from gamma(a,x) = x^a * expintx(1-a, x) * exp(-x):
     iszero(x) && return loggamma(one(x)*a)

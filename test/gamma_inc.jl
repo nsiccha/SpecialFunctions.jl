@@ -342,6 +342,25 @@ double(x::Complex) = ComplexF64(x)
     @test gamma(2.3, Inf) == 0.0
     @test gamma(2, -Inf) == -Inf
     @test_throws DomainError gamma(2.2, -Inf)
+
+    # real a > 0 goes through the incomplete gamma ratios: the expint route refused
+    # orders 1 - a < -50 (so every a > 51 threw), and Γ(a, x) over- or underflows
+    # where log Γ(a, x) does not. References: 256-bit quadrature, checked against MPFR.
+    @test gamma(100, 10.0) ≈ 9.3326215443944153e155 rtol=1e-13
+    @test gamma(100.0, 10.0) ≈ 9.3326215443944153e155 rtol=1e-13
+    @test gamma(60.0, 600.0) ≈ 2.3938748067299076e-97 rtol=1e-13
+    @test gamma(170.0, 1210.0) ≈ 3.628035676754423e-5 rtol=1e-12   # Q(a, x) underflows, Γ(a) is finite
+    @test gamma(200.0, 700.0) ≈ 2.0572670084088527e262 rtol=1e-12  # Γ(a) overflows, Q(a, x) is tiny
+    @test gamma(200.0, 100.0) == Inf
+    @test gamma(100.0, 1e5) == 0.0
+    @test gamma(100.0, 0.0) == gamma(100.0)
+    @test gamma(52f0, 200f0) isa Float32
+    @test gamma(52f0, 200f0) ≈ Float32(gamma(52.0, 200.0))
+    @test gamma(Float16(52), Float16(300)) isa Float16
+    @test gamma(Float16(52), Float16(300)) ≈ Float16(gamma(52.0, 300.0))
+    @test gamma(big(100), big(10.0)) ≈ gamma(100.0, 10.0) rtol=1e-13
+    @test @inferred(gamma(100.0, 10.0)) isa Float64
+    @test @inferred(gamma(100, 10.0)) isa Float64
 end
 
 @testset "upper incomplete gamma function logarithm" begin
@@ -362,6 +381,33 @@ end
     @test loggamma(117.3, 0) == loggamma(117.3)
     @test loggamma(7, -300.2) ≅ log(gamma(7, -300.2))
     @test_throws DomainError loggamma(6, -3.2)
+
+    # real a > 0 (see the gamma(a, x) tests above); log Γ(a, x) stays finite where
+    # Γ(a, x) overflows (small x, a > 171) or underflows (x ≫ a).
+    @test loggamma(51.5, 10.0) ≅ 150.441228827001941363342389698934865601
+    @test loggamma(52, 10.0) ≅ 152.409592584497357839175042841351777173
+    @test loggamma(100, 10.0) ≅ 359.134205369575398776044010460286909612
+    @test loggamma(100.0, 150.0) ≅ 347.097797915113752466462106061530507307
+    @test loggamma(100.0, 1e5) ≅ -98860.219388487493145389935213866199750
+    @test loggamma(1e4, 1e4) ≅ 82099.0216861020734525821545227551519991
+    @test loggamma(170.0, 1210.0) ≅ -10.224234099040655065095633735724891657
+    @test loggamma(200.0, 700.0) ≅ 603.998672771455402762067339951042753187
+    @test loggamma(1e6, 1.04e6) ≅ 1.28147206738338590269501307270906278964e7
+    # the log survival function of Gamma(100) at 1e5, the exact integer-shape identity
+    # log Q = -x + log(sum(x^k / k! for k in 0:99)) evaluated at 512 bits
+    @test loggamma(100.0, 1e5) - loggamma(100.0) ≅ -99219.35359385707
+    @test loggamma(100.0, 0.0) == loggamma(100.0)
+    @test loggamma(1.0, 1e-300) ≅ -1e-300
+    @test loggamma(100f0, 1f5) isa Float32
+    @test loggamma(100f0, 1f5) ≈ -98860.22f0
+    @test loggamma(Float16(60), Float16(600)) isa Float16
+    @test loggamma(big(100.0), big(1e5)) ≈ big"-98860.219388487493145389935213866199750" rtol=1e-30
+    @test loggamma(big(100), big(1e5)) ≈ big"-98860.219388487493145389935213866199750" rtol=1e-30
+    @test @inferred(loggamma(100.0, 1e5)) isa Float64
+    @test @inferred(loggamma(100, 1e5)) isa Float64
+    for (a, x) in ((60, 10.0), (100, 1e3), (170.0, 1210.0), (200.0, 700.0), (1e3, 1e3))
+        @test exp(loggamma(a, x)) ≈ gamma(a, x) rtol=1e-12
+    end
 end
 
 # Run `f(args...)` twice and return only the result of the second call, so that
