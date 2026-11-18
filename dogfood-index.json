@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "line": {
+    "repo": "nsiccha/SpecialFunctions.jl",
+    "ref": "dogfood",
+    "sha": "a7133884455881761321f4aa161aad0c68d42f5c"
+  },
+  "upstream": {
+    "repo": "JuliaMath/SpecialFunctions.jl",
+    "ref": "master",
+    "sha": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff"
+  },
+  "prepared_at": "2026-11-18T12:16:30Z",
+  "problems": [
+    {
+      "id": "upper-incomplete-gamma",
+      "role": "fix",
+      "title": "Upper incomplete gamma throws for positive shapes above 51",
+      "summary": "For positive real arguments, the upper incomplete gamma and its logarithm can throw an unsupported-order error even when the answer fits in Float64.",
+      "repairs": [],
+      "upstream_refs": [
+        {
+          "url": "https://github.com/JuliaMath/SpecialFunctions.jl/issues/567",
+          "relation": "reports"
+        }
+      ],
+      "draft": {
+        "title": "Upper incomplete gamma throws for positive shapes above 51",
+        "body": "For positive real arguments, the upper incomplete gamma and its logarithm can throw an unsupported-order error even when the answer fits in Float64.\n\n```julia\nusing SpecialFunctions\nloggamma(100, 1e5)   # about -98860.2193884875\ngamma(52, 10.0)      # finite\n```\n\nBoth calls reach an exponential-integral order guard. The fork evaluates the upper incomplete gamma using the regularized gamma ratios and uses the continued fraction in log space when the upper ratio underflows. This also keeps the log result finite when exponentiating it would give zero.",
+        "prepared_at": "2026-11-18T12:16:30Z"
+      },
+      "fix": {
+        "branch": "fix/incomplete-gamma-large-shape",
+        "commits": [
+          {
+            "sha": "691b52fb32977c29921d5ca926302b92e242a267",
+            "title": "Compute gamma(a, x) and loggamma(a, x) for real a > 0 from the incomplete gamma ratios",
+            "original": [
+              "691b52fb32977c29921d5ca926302b92e242a267"
+            ]
+          }
+        ],
+        "why_together": "One commit contains the real-argument implementation, the continued-fraction helper and regression tests against high-precision references."
+      },
+      "depends_on": [],
+      "requires": [],
+      "validation": [
+        {
+          "base": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "tests": [
+            "test/gamma_inc.jl"
+          ],
+          "result": "passed",
+          "detail": "1,001,948 of 1,001,948 assertions passed on the merged line, including its large-shape and extreme-tail regressions."
+        },
+        {
+          "base": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "tests": [
+            "test/type_stability.jl"
+          ],
+          "result": "passed",
+          "detail": "280 passed, 58 marked broken by the suite, 0 unexpected failures or errors."
+        }
+      ]
+    }
+  ]
+}
