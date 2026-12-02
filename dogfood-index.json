@@ -3,14 +3,14 @@
   "line": {
     "repo": "nsiccha/SpecialFunctions.jl",
     "ref": "dogfood",
-    "sha": "a7133884455881761321f4aa161aad0c68d42f5c"
+    "sha": "34ca7f6c7fd3698bd5db1642f9435124ea8996a1"
   },
   "upstream": {
     "repo": "JuliaMath/SpecialFunctions.jl",
     "ref": "master",
     "sha": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff"
   },
-  "prepared_at": "2026-11-18T12:16:30Z",
+  "prepared_at": "2026-12-02T14:25:30Z",
   "problems": [
     {
       "id": "upper-incomplete-gamma",
@@ -30,7 +30,7 @@
         "prepared_at": "2026-11-18T12:16:30Z"
       },
       "fix": {
-        "branch": "fix/incomplete-gamma-large-shape",
+        "branch": "dogfood",
         "commits": [
           {
             "sha": "691b52fb32977c29921d5ca926302b92e242a267",
@@ -38,9 +38,16 @@
             "original": [
               "691b52fb32977c29921d5ca926302b92e242a267"
             ]
+          },
+          {
+            "sha": "34ca7f6c7fd3698bd5db1642f9435124ea8996a1",
+            "title": "Scale the incomplete-gamma continued fraction before overflow",
+            "original": [
+              "34ca7f6c7fd3698bd5db1642f9435124ea8996a1"
+            ]
           }
         ],
-        "why_together": "One commit contains the real-argument implementation, the continued-fraction helper and regression tests against high-precision references."
+        "why_together": "The original real-argument implementation and its extreme-range scaling correction form one upper-incomplete-gamma repair; the correction preserves finite log tails through floatmax(Float64)."
       },
       "depends_on": [],
       "requires": [],
@@ -64,6 +71,16 @@
           ],
           "result": "passed",
           "detail": "280 passed, 58 marked broken by the suite, 0 unexpected failures or errors."
+        },
+        {
+          "base": "34ca7f6c7fd3698bd5db1642f9435124ea8996a1",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "tests": [
+            "test/gamma_inc.jl"
+          ],
+          "result": "passed",
+          "detail": "2,052 focused assertions passed across two runs, including 106 extreme-finite-tail regressions and the allocation/type checks. The first run passed 1,858 then reached its 180-second budget in an existing MPFR logarithm check; the remaining 194 passed in 8 seconds. Excluded: the million-case inverse-gamma grid (Issue 387) and two slow MPFR loggamma(100, 1e5) checks. Full suite and other Julia versions not run."
         }
       ]
     }
