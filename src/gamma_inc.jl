@@ -396,27 +396,33 @@ end
 function _gamma_inc_cf(a::Float64, x::Float64, ind::Integer)
     acc = acc0[ind + 1]
     tol = 4.0*acc
+    # Evaluate x*CF: divide both denominator seeds and each pair of recurrence
+    # updates by x. This avoids forming x^2 before the first normalization and
+    # keeps the convergence tolerance normal even when CF itself is subnormal.
     a2nm1 = 1.0
     a2n = 1.0
-    b2nm1 = x
-    b2n = x + (1.0 - a)
+    b2nm1 = 1.0
+    b2n = 1.0 + (1.0 - a)/x
     c = 1.0
-    while true
-       a2nm1 = x*a2n + c*a2nm1
-       b2nm1 = x*b2n + c*b2nm1
+    for _ in 1:10000
+       a2nm1 = a2n + (c/x)*a2nm1
+       b2nm1 = b2n + (c/x)*b2nm1
        c = c + 1.0
-       t = c - a
+       t = (c - a)/x
        a2n = a2nm1 + t*a2n
        b2n = b2nm1 + t*b2n
        a2nm1 = a2nm1/b2n
        b2nm1 = b2nm1/b2n
        a2n = a2n/b2n
        b2n = 1.0
-       if abs(a2n - a2nm1/b2nm1) < tol*a2n
+       r = a2nm1/b2nm1
+       if !(isfinite(a2n) && isfinite(r))
            break
+       elseif abs(a2n - r) < tol*a2n
+           return a2n/x
        end
     end
-    return a2n
+    throw(ErrorException("incomplete gamma continued fraction failed to converge"))
 end
 
 @doc raw"""

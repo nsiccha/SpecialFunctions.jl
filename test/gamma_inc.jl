@@ -410,6 +410,28 @@ end
     end
 end
 
+@testset "upper incomplete gamma at extreme finite x" begin
+    boundary = sqrt(floatmax(Float64))
+    for x in (1000.0, 1e150, prevfloat(boundary), nextfloat(boundary),
+              1e155, 1e200, 1e300, 1e308, floatmax(Float64))
+        # Exact identities: Γ(1,x) = exp(-x), Γ(2,x) = (1+x)*exp(-x).
+        @test loggamma(1.0, x) == -x
+        @test loggamma(2.0, x) ≈ log1p(x) - x rtol=2eps(Float64)
+        @test gamma(1.0, x) == 0.0
+        @test gamma(2.0, x) == 0.0
+        for ind in 0:2
+            @test SpecialFunctions._gamma_inc_cf(1.0, x, ind) ≈ inv(x) rtol=4eps(Float64)
+            @test SpecialFunctions._gamma_inc_cf(2.0, x, ind) ≈ (1 + inv(x))/x rtol=4eps(Float64)
+        end
+    end
+    # The correction (a-1)*log(x) is much less than one ulp of these x;
+    # these noninteger/large-shape results therefore round to -x too.
+    for a in (0.1, 0.5, 1.5, 100.0), x in (1e155, floatmax(Float64))
+        @test loggamma(a, x) == -x
+        @test gamma(a, x) == 0.0
+    end
+end
+
 # Run `f(args...)` twice and return only the result of the second call, so that
 # one-time costs of the first execution of a freshly compiled callsite are not
 # measured. On Julia >= 1.13 OpenLibm is a `Libdl.LazyLibrary`, so resolving the
