@@ -3,14 +3,14 @@
   "line": {
     "repo": "nsiccha/SpecialFunctions.jl",
     "ref": "dogfood",
-    "sha": "34ca7f6c7fd3698bd5db1642f9435124ea8996a1"
+    "sha": "51941d72276a8838a56c43b2cbe07df9faa1c6d4"
   },
   "upstream": {
     "repo": "JuliaMath/SpecialFunctions.jl",
     "ref": "master",
     "sha": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff"
   },
-  "prepared_at": "2026-12-02T14:25:30Z",
+  "prepared_at": "2026-12-10T12:14:10Z",
   "problems": [
     {
       "id": "upper-incomplete-gamma",
@@ -81,6 +81,87 @@
           ],
           "result": "passed",
           "detail": "2,052 focused assertions passed across two runs, including 106 extreme-finite-tail regressions and the allocation/type checks. The first run passed 1,858 then reached its 180-second budget in an existing MPFR logarithm check; the remaining 194 passed in 8 seconds. Excluded: the million-case inverse-gamma grid (Issue 387) and two slow MPFR loggamma(100, 1e5) checks. Full suite and other Julia versions not run."
+        }
+      ]
+    },
+    {
+      "id": "incomplete-gamma-near-mean",
+      "role": "fix",
+      "title": "Incomplete gamma ratios lose accuracy near x ≈ a for large shapes and throw above a ≈ 6.7e28",
+      "summary": "For large shapes, gamma_inc(a, x) near x ≈ a has a relative error that grows like eps()*sqrt(a): about 1e-9 at a = 1e12 and 8% at a = 1e28. For a > 6.7e28 it throws a DomainError at finite arguments such as gamma_inc(1e300, 1e300).",
+      "repairs": [],
+      "upstream_refs": [],
+      "draft": {
+        "title": "`gamma_inc(a, x)` loses accuracy near `x ≈ a` for large `a` and throws `DomainError` for `a > 6.7e28`",
+        "body": "For large `a`, `gamma_inc(a, x)` loses accuracy near `x ≈ a`, with a relative error that grows like `eps() * sqrt(a)`, and for `a > 3.28e-3 / eps()^2 ≈ 6.7e28` it throws instead of returning a value:\n\n```julia\nusing SpecialFunctions\n\n# Q(a, x) one standard deviation above the mean, x = a + sqrt(a)\ngamma_inc(1e12, 1e12 + 1e6)[2]    # 0.15865525395132282, correct: 0.15865525393141672\ngamma_inc(1e20, 1e20 + 1e10)[2]   # 0.15865523391071035, correct: 0.15865508048690388\ngamma_inc(1e28, 1e28 + 1e14)[2]   # 0.15884873305974787, correct: 0.16119450099497842\n\n# at the mean, x = a\ngamma_inc(1e28, 1e28)             # (0.5000000000000013, 0.49999999999999867)\ngamma_inc(1e29, 1e29)             # DomainError\ngamma_inc(1e300, 1e300)           # DomainError\n```\n\nRun on `master` at 7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff (version 2.9.2; the v2.9.2 release has the same `src/gamma_inc.jl`) with Julia 1.10.12. The error is `DomainError with (1.0e29, 1.0e29, 0): P(a,x) or Q(a,x) is computationally indeterminant in this case.`\n\nThe correct values are 90-digit quadratures of the gamma density (mpmath) at the exact `Float64` arguments. Over `x = a + k*sqrt(a)` for `k` in `(0, ±1, ±3, ±10)`, with `x` rounded to `Float64`, the largest relative error of the smaller of `P` and `Q` is:\n\n| `a` | largest relative error | `DomainError`s (of 7) |\n| --- | --- | --- |\n| 1e12 | 6.6e-10 | 0 |\n| 1e16 | 5.9e-8 | 0 |\n| 1e20 | 2.2e-6 | 0 |\n| 1e28 | 8.4e-2 | 0 |\n| 1e30 | 2.5e-1 | 1 |\n| 1e32 | 9.6e-1 | 5 |\n\nThe docstring gives 14 significant digits for `IND=0`.\n\n## Cause\n\nFor `a >= 25` (at the default `IND=0`) and `|1 - x/a| <= 0.4`, `_gamma_inc` evaluates Temme's uniform expansion from the quotient: `l = x/a`, `s = 1.0 - l`, `z = -logmxp1(l)`. Rounding `x/a` leaves an absolute error of up to `eps()/2` in `l - 1`, while `P` and `Q` vary on the scale `|l - 1| ~ 1/sqrt(a)`, so the relative error of the result is of order `eps() * sqrt(a)`. `gamma_inc_minimax`, `gamma_inc_temme` and `gamma_inc_temme_1` recompute `y` from `x/a` in the same way.\n\nBeyond `a ≈ 6.7e28`, three guards throw the `DomainError` for arguments within a few `eps()` of `x = a`: `a*eps()*eps() > 3.28e-3` in `gamma_inc_temme_1`, and the two `abs(s) <= 2*eps()` branches in `_gamma_inc`. The ratios are well defined and computable there; `P(a, a)` tends to `1/2`.\n\n## Possible fix\n\nSubtract before dividing. `x - a` is exact for `a/2 <= x <= 2a` (Sterbenz), so `s = (a - x)/a` is correctly rounded, and `log1pmx` from LogExpFunctions evaluates the same quantity without cancellation: `z = -log1pmx(-s)` in place of `-logmxp1(x/a)`, and `y = -a*log1pmx((x - a)/a)` in the three helpers. `log1pmx` is exported by every LogExpFunctions version the current compat entry allows. The expansions themselves stay as they are, and the guards are no longer needed.\n\nWith that change and the guards removed, on `master`: the largest relative error over the points above is 1.5e-14, `gamma_inc(1e29, 1e29)` returns `(0.5000000000000004, 0.49999999999999956)`, `gamma_inc(1e300, 1e300)` returns `(0.5, 0.5)`, and `test/gamma_inc.jl` passes except for the two `@test_throws DomainError` lines that test these guards (1001907 of 1001909).\n\nWritten with Claude Code (Claude Fable 5.2), which also ran the measurements above.\n",
+        "prepared_at": "2026-12-10T12:14:10Z"
+      },
+      "fix": {
+        "branch": "dogfood",
+        "commits": [
+          {
+            "sha": "51941d72276a8838a56c43b2cbe07df9faa1c6d4",
+            "title": "Preserve the near-mean displacement in incomplete gamma ratios",
+            "original": [
+              "51941d72276a8838a56c43b2cbe07df9faa1c6d4"
+            ]
+          }
+        ],
+        "why_together": "One commit: it forms the relative displacement of x from a before dividing in the four routines that share it, and removes the three guards this makes unnecessary. It does not depend on the upper-incomplete-gamma repair and cherry-picks cleanly onto upstream master."
+      },
+      "depends_on": [],
+      "requires": [],
+      "validation": [
+        {
+          "base": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "tests": [
+            "test/gamma_inc.jl"
+          ],
+          "result": "passed",
+          "detail": "1,002,447 of 1,002,447 assertions passed with this commit cherry-picked alone onto upstream master: the complete file, including the million-case inverse grid and the 540 new near-mean assertions."
+        },
+        {
+          "base": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff",
+          "julia": "1.10.12",
+          "bounds": "default",
+          "result": "passed",
+          "detail": "Accuracy against 56 reference values (mpmath quadrature of the gamma density at 90 digits; shapes 1e12 to 1e32, x at 0, ±1, ±3 and ±10 standard deviations from the mean, at the exact Float64 arguments). Upstream master: largest relative error of the smaller tail 6.6e-10 at a = 1e12, 5.9e-8 at 1e16, 2.2e-6 at 1e20, 8.4e-2 at 1e28, and 8 of the 28 points with a >= 6.7e28 throw DomainError. With only the source change applied to upstream master: at most 1.5e-14 at every point, no DomainError."
+        },
+        {
+          "base": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "tests": [
+            "test/gamma_inc.jl"
+          ],
+          "result": "passed",
+          "detail": "Control for the removed guards: with only the source change applied to upstream master, the unmodified upstream test file passes 1,001,907 of 1,001,909; the two that fail are exactly the two @test_throws DomainError lines that test the removed guards, which the commit replaces with value tests. Unpatched upstream master passes 1,001,909 of 1,001,909."
+        },
+        {
+          "base": "51941d72276a8838a56c43b2cbe07df9faa1c6d4",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "tests": [
+            "test/gamma_inc.jl"
+          ],
+          "result": "passed",
+          "detail": "On the dogfood line at this commit: the complete unmodified file passes 1,002,592 of 1,002,592 assertions, including the million-case inverse grid, the MPFR checks and all 540 new assertions."
+        },
+        {
+          "base": "51941d72276a8838a56c43b2cbe07df9faa1c6d4",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "tests": [
+            "test/gamma_inc.jl"
+          ],
+          "result": "passed",
+          "detail": "On the dogfood line at this commit: 3,551 of 3,551 assertions passed in a reduced copy of the file. Reduced: the inverse grid uses 31 points per axis instead of 1,000, and the two slow MPFR loggamma(100, 1e5) checks are removed; everything else, including all 540 new assertions, is unchanged."
+        },
+        {
+          "result": "not-run",
+          "detail": "Not run: the other test files of the package, Julia versions other than 1.10.12, GPU back ends, and downstream packages. Derivative rules were not changed or tested by this commit."
         }
       ]
     }
