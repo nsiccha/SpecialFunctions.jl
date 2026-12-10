@@ -591,8 +591,8 @@ See also: [`gamma_inc(a,x,ind)`](@ref SpecialFunctions.gamma_inc)
 """
 function gamma_inc_minimax(a::Float64, x::Float64, z::Float64)
     l = x/a
-    s = 1.0 - l
-    y = -a*LogExpFunctions.logmxp1(l)
+    s = (a - x)/a
+    y = -a*LogExpFunctions.log1pmx(-s)
     c = exp(-y)
     w = 0.5*erfcx(sqrt(y))
 
@@ -642,7 +642,7 @@ See also: [`gamma_inc(a,x,ind)`](@ref SpecialFunctions.gamma_inc)
 """
 function gamma_inc_temme(a::Float64, x::Float64, z::Float64)
     l = x/a
-    y = -a*LogExpFunctions.logmxp1(x/a)
+    y = -a*LogExpFunctions.log1pmx((x - a)/a)
     c = exp(-y)
     w = 0.5*erfcx(sqrt(y))
     c0 = @evalpoly(z, d00, d0[1], d0[2], d0[3], d0[4], d0[5], d0[6])
@@ -670,10 +670,7 @@ External links: [DLMF 8.12.8](https://dlmf.nist.gov/8.12.8)
 function gamma_inc_temme_1(a::Float64, x::Float64, z::Float64, ind::Integer)
     iop = ind + 1
     l = x/a
-    y = -a * LogExpFunctions.logmxp1(l)
-    if a*eps()*eps() > 3.28e-3
-        throw(DomainError((a, x, ind), "P(a,x) or Q(a,x) is computationally indeterminant in this case."))
-    end
+    y = -a*LogExpFunctions.log1pmx((x - a)/a)
     c = exp(-y)
     w = 0.5*erfcx(sqrt(y))
     u = 1.0/a
@@ -881,12 +878,12 @@ function _gamma_inc(a::Float64, x::Float64, ind::Integer)
             if l == 0.0
                 return (0.0, 1.0)
             end
-            s = 1.0 - l
-            z = -LogExpFunctions.logmxp1(l)
+            # Near x == a, subtract before dividing: x/a rounds away the
+            # displacement that determines the tail at large shapes. Sterbenz's
+            # lemma makes x-a exact here, and log1pmx preserves its square.
+            s = (a - x)/a
+            z = abs(s) <= 0.4 ? -LogExpFunctions.log1pmx(-s) : -LogExpFunctions.logmxp1(l)
             if z >= 700.0/a
-                if abs(s) <= 2*eps(Float64)
-                    throw(DomainError((a, x, ind), "P(a,x) or Q(a,x) is computationally indeterminant in this case."))
-                end
                 if x <= a
                     return (0.0, 1.0)
                 else
@@ -905,9 +902,6 @@ function _gamma_inc(a::Float64, x::Float64, ind::Integer)
             end
 
             if abs(s) <= 0.4
-                if abs(s) <= 2.0*eps() && a*eps()*eps() > 3.28e-3
-                    throw(DomainError((a, x, ind), "P(a,x) or Q(a,x) is computationally indeterminant in this case."))
-                end
                 c = exp(-y)
                 w = 0.5*erfcx(sqrt(y))
                 u = 1.0/a
