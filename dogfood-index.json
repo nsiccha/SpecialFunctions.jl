@@ -3,14 +3,14 @@
   "line": {
     "repo": "nsiccha/SpecialFunctions.jl",
     "ref": "dogfood",
-    "sha": "51941d72276a8838a56c43b2cbe07df9faa1c6d4"
+    "sha": "42ebb20d861402ac7cee3107771e95d83720e613"
   },
   "upstream": {
     "repo": "JuliaMath/SpecialFunctions.jl",
     "ref": "master",
-    "sha": "7321c22cf6ab33a558e6f37a52a0d0fecd9eaeff"
+    "sha": "887282a6fc5f7790c4ae0add8e2d6c6b3c333b24"
   },
-  "prepared_at": "2026-12-10T12:14:10Z",
+  "prepared_at": "2026-12-20T11:37:04Z",
   "problems": [
     {
       "id": "upper-incomplete-gamma",
@@ -47,7 +47,7 @@
             ]
           }
         ],
-        "why_together": "The original real-argument implementation and its extreme-range scaling correction form one upper-incomplete-gamma repair; the correction preserves finite log tails through floatmax(Float64)."
+        "why_together": "The original real-argument implementation and its scaling correction keep logarithmic tails finite through floatmax(Float64). When applying these commits to the new base, retain the upstream generic continued fraction for BigFloat and add the scaled Float64 specialization alongside it."
       },
       "depends_on": [],
       "requires": [],
@@ -81,6 +81,18 @@
           ],
           "result": "passed",
           "detail": "2,052 focused assertions passed across two runs, including 106 extreme-finite-tail regressions and the allocation/type checks. The first run passed 1,858 then reached its 180-second budget in an existing MPFR logarithm check; the remaining 194 passed in 8 seconds. Excluded: the million-case inverse-gamma grid (Issue 387) and two slow MPFR loggamma(100, 1e5) checks. Full suite and other Julia versions not run."
+        },
+        {
+          "base": "887282a6fc5f7790c4ae0add8e2d6c6b3c333b24",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "result": "passed",
+          "tests": [
+            "test/gamma_inc.jl",
+            "test/erf.jl",
+            "test/type_stability.jl"
+          ],
+          "detail": "On 42ebb20d861402ac7cee3107771e95d83720e613 all 1,002,705 incomplete gamma checks passed, including the full inverse grid, extreme tails, large shapes near the mean and new BigFloat cases at 64, 256 and 1024 bits. All 666 error-function checks passed. Type stability had 280 passes and 58 cases marked broken by the suite. No unexpected failures. Coverage excludes the rest of the package, GPU and AD backends."
         }
       ]
     },
@@ -107,7 +119,7 @@
             ]
           }
         ],
-        "why_together": "One commit: it forms the relative displacement of x from a before dividing in the four routines that share it, and removes the three guards this makes unnecessary. It does not depend on the upper-incomplete-gamma repair and cherry-picks cleanly onto upstream master."
+        "why_together": "The near-mean arithmetic and its regression cases form one change. Keep both the huge-shape and upstream BigFloat test sets when applying it to the new base."
       },
       "depends_on": [],
       "requires": [],
@@ -162,6 +174,18 @@
         {
           "result": "not-run",
           "detail": "Not run: the other test files of the package, Julia versions other than 1.10.12, GPU back ends, and downstream packages. Derivative rules were not changed or tested by this commit."
+        },
+        {
+          "base": "887282a6fc5f7790c4ae0add8e2d6c6b3c333b24",
+          "julia": "1.10.12",
+          "bounds": "forced",
+          "result": "passed",
+          "tests": [
+            "test/gamma_inc.jl",
+            "test/erf.jl",
+            "test/type_stability.jl"
+          ],
+          "detail": "On 42ebb20d861402ac7cee3107771e95d83720e613 all 1,002,705 incomplete gamma checks passed, including the full inverse grid, extreme tails, large shapes near the mean and new BigFloat cases at 64, 256 and 1024 bits. All 666 error-function checks passed. Type stability had 280 passes and 58 cases marked broken by the suite. No unexpected failures. Coverage excludes the rest of the package, GPU and AD backends."
         }
       ]
     }
